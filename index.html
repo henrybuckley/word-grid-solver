@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word-grid solver</title>
+<meta name="claude:search" content="A solver for 4×4 letter-cube word games, where words are traced through touching cubes. Type the 16 cubes, roll a random grid or read the letters from a photo of a real board, and get every dictionary word in it, scored and sorted. Hover a word to see its path drawn on the grid, or click it to look it up in Wiktionary. Dark page with the letter grid on the left and the word list on the right.">
+<meta name="description" content="Type the 16 cubes of a 4×4 letter grid and see every dictionary word that can be traced through touching cubes, with scores. Hover a word to see its path; click it to look it up in Wiktionary.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Reading a photo. Modal on a computer; on a phone it takes the place of
+     the page, in the normal flow, so it can never sit below the visible area. -->
+<dialog id="scan" aria-labelledby="scanTitle">
+  <div id="scanStage">
+    <canvas id="scanCanvas" aria-label="The photo, with four corner handles to drag onto the corners of the 16 cubes"></canvas>
+  </div>
+  <div id="scanSide">
+    <h2 id="scanTitle">Mark the board</h2>
+    <ol id="scanSteps">
+      <li>Drag the four dots onto the outer corners of the 16 cubes. Any corner can go anywhere.</li>
+      <li>Check the letters read below. Amber ones are unsure.</li>
+      <li>Tap <b>Use these letters</b> to put them in the grid and see the words.</li>
+    </ol>
+    <div class="row" id="scanActions">
+      <button id="scanUse" type="button" class="primary">Use these letters</button>
+      <button id="scanCancel" type="button">Cancel</button>
+    </div>
+    <div id="scanRead" aria-live="polite"></div>
+    <p id="scanStatus" class="muted"></p>
+    <div class="row">
+      <label title="The 16 faces must come from 16 different cubes of a set; that corrects many misreadings">Cube set <select id="cubeSet">
+        <option value="auto" selected>Guess</option>
+        <option value="modern">Modern</option>
+        <option value="classic">Classic</option>
+        <option value="none">Any letters</option>
+      </select></label>
+      <label class="button">Another photo <input id="photoFile2" type="file" accept="image/*" capture="environment"></label>
+    </div>
+  </div>
+</dialog>
+<main>
+  <section id="board" aria-labelledby="boardTitle">
+    <h1 id="boardTitle">Word-grid solver</h1>
+    <div id="gridWrap">
+      <div id="grid" role="grid" aria-label="Letter grid, 4 by 4. Type a letter in each cube; Q becomes Qu."></div>
+      <svg id="trace" aria-hidden="true"></svg>
+    </div>
+    <div class="row" id="actions">
+      <button id="solve" type="button" class="primary">Solve</button>
+      <button id="random" type="button" title="Roll a grid from a standard set of 16 cubes">Random grid</button>
+      <button id="clear" type="button">Clear</button>
+      <label id="scanButton" class="button" title="Read the letters from a photo of a real board">Scan board <input id="photoFile" type="file" accept="image/*" capture="environment"></label>
+      <button id="helpButton" class="help" type="button" popovertarget="help" aria-label="Controls and rules" title="Controls and rules">?</button>
+    </div>
+    <p id="scanNote" class="scan-note" hidden></p>
+    <label id="wholeRow"><span id="wholeBox"><input id="whole" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="All 16 letters, row by row" placeholder="Or type or paste all 16 letters here, row by row"><span id="wholeTiles" aria-hidden="true"><span></span></span></span></label>
+    <p id="note" class="note">A word is a path through touching cubes, sideways or diagonally, using each cube at most once. Hover or tap a word to see its path: it starts at the cube marked 1. Click or tap it to look it up in Wiktionary.</p>
+  </section>
+
+  <section id="results" aria-labelledby="totals">
+    <h2 id="totals" aria-live="polite">Loading word list…</h2>
+    <div class="row" id="filters">
+      <label>Length <select id="length">
+        <option value="0">All</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+        <option value="5">5</option>
+        <option value="6">6</option>
+        <option value="7">7</option>
+        <option value="8">8+</option>
+      </select></label>
+      <label>Search <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="e.g. ing"></label>
+      <span id="shown" class="muted"></span>
+    </div>
+    <div id="words"></div>
+    <div id="definition" role="region" aria-label="Definition" aria-live="polite" tabindex="0" hidden></div>
+    <p id="dictionary" class="muted">
+      Word list: <span id="dictName"></span>
+      <label class="link">Use another… <input id="dictFile" type="file" accept=".txt,text/plain"></label>
+    </p>
+  </section>
+</main>
+
+
+<section id="help" class="help-panel" popover aria-labelledby="helpTitle">
+  <h2 id="helpTitle">Typing the grid</h2>
+  <dl>
+    <div><dt>A letter</dt><dd>Fills the cube and moves to the next</dd></div>
+    <div><dt>Q</dt><dd>Becomes Qu, which sits on one cube</dd></div>
+    <div><dt>Arrow keys</dt><dd>Move between cubes</dd></div>
+    <div><dt>Backspace</dt><dd>Clears the cube, or the one before if this is empty</dd></div>
+    <div><dt>Paste</dt><dd>16 letters anywhere fill the whole grid; fewer fill from the cube you are in. Spaces are ignored.</dd></div>
+    <div><dt>Letter box</dt><dd>The box under the grid holds the whole grid as text, kept in step with the cubes. It takes letters only: the dashes between the rows of four are put in for you, and a dot marks a cube left empty.</dd></div>
+    <div><dt>Scan board</dt><dd>Take or choose a photo of a real board, drag the four dots onto its corners, and check the letters read. Cubes it is unsure of are outlined in amber.</dd></div>
+    <div><dt>Enter</dt><dd>Solve. The list also updates by itself once all 16 cubes are filled.</dd></div>
+  </dl>
+  <h2>Reading the results</h2>
+  <dl>
+    <div><dt>Hover, tap</dt><dd>Shows the word's path. Tapping keeps it shown; tap again to let go.</dd></div>
+    <div><dt>Definition</dt><dd>Click or tap a word to look it up in Wiktionary. This needs an internet connection; where the page cannot fetch the definition, it links to the entry.</dd></div>
+    <div><dt>Order</dt><dd>Most points first, then longest, then A–Z</dd></div>
+    <div><dt>Points</dt><dd>3–4 letters 1, 5 letters 2, 6 letters 3, 7 letters 5, 8 or more 11. Qu counts as two letters.</dd></div>
+    <div><dt>Search</dt><dd>Keeps words that contain what you type, such as "ing"</dd></div>
+    <div><dt>Link</dt><dd>The address holds the grid, so you can bookmark or share it</dd></div>
+    <div><dt>Word list</dt><dd>ENABLE, a public-domain list of about 173,000 English words. "Use another…" loads any plain-text list, one word per line.</dd></div>
+  </dl>
+</section>
+
+<script src="src/grid.js"></script>
+<script src="src/dictionary.js"></script>
+<script src="src/solver.js"></script>
+<!-- The word list. Swap this for another file made by tools/make-dictionary.js. -->
+<script src="dict/enable.js" defer></script>
+<script src="src/define.js" defer></script>
+<script src="src/app.js" defer></script>
+<script src="src/glyphs.js" defer></script>
+<script src="src/scan.js" defer></script>
+<script src="src/scan-ui.js" defer></script>
+</body>
+</html>

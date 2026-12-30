@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!-- Draws every cube letter in a range of bold sans-serif fonts and prints them
+     as JSON: { font: { cube: base64 of 64 × 64 grey bytes } }. Run by
+     tools/make-glyphs.js in a headless browser; fonts the computer lacks are
+     left out. -->
+<meta charset="utf-8">
+<pre id="out"></pre>
+<script>
+  const FONTS = [
+    ['Arial', 'bold'], ['Arial Black', '900'], ['Verdana', 'bold'], ['Tahoma', 'bold'],
+    ['Segoe UI', 'bold'], ['Century Gothic', 'bold'], ['Franklin Gothic Medium', 'normal'],
+    ['Trebuchet MS', 'bold'], ['Calibri', 'bold'], ['Gill Sans MT', 'bold'], ['Lucida Sans', 'bold'],
+  ];
+  const CUBES = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((c) => (c === 'Q' ? 'Qu' : c));
+  const SIZE = 64;
+  const canvas = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE });
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+  // A font is present if it measures differently from both generic fallbacks.
+  const present = (font) => ['monospace', 'serif'].every((fallback) => {
+    ctx.font = `bold 40px ${fallback}`;
+    const a = ctx.measureText('WMQgil').width;
+    ctx.font = `bold 40px "${font}", ${fallback}`;
+    return ctx.measureText('WMQgil').width !== a;
+  });
+
+  // Some sets underline the letters that look alike turned round (M W, N Z),
+  // so those are drawn both plain and underlined; the underlined ones are
+  // stored as e.g. "m_".
+  const UNDERLINED = ['M', 'W', 'N', 'Z'];
+  const out = {};
+  for (const [font, weight] of FONTS) {
+    if (!present(font)) continue;
+    out[font] = {};
+    for (const cube of [...CUBES, ...UNDERLINED.map((c) => c + '_')]) {
+      const underline = cube.endsWith('_');
+      const text = cube.replace('_', '');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, SIZE, SIZE);
+      let px = underline ? 38 : 44;
+      ctx.font = `${weight} ${px}px "${font}"`;
+      const width = ctx.measureText(text).width;
+      if (width > 54) px = Math.floor(px * 54 / width);
+      ctx.font = `${weight} ${px}px "${font}"`;
+      ctx.fillStyle = '#000';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const y = underline ? SIZE / 2 - 4 : SIZE / 2;
+      ctx.fillText(text, SIZE / 2, y);
+      if (underline) {
+        // A bar under the letter, about half its width, as on the cubes.
+        const m = ctx.measureText(text);
+        const bottom = y + m.actualBoundingBoxDescent;
+        const bar = m.width * 0.55;
+        ctx.fillRect(SIZE / 2 - bar / 2, bottom + px * 0.07, bar, Math.max(2, px * 0.09));
+      }
+      const rgba = ctx.getImageData(0, 0, SIZE, SIZE).data;
+      let bytes = '';
+      for (let i = 0; i < rgba.length; i += 4) bytes += String.fromCharCode(rgba[i]);
+      out[font][cube.toLowerCase()] = btoa(bytes);
+    }
+  }
+  document.getElementById('out').textContent = JSON.stringify(out);
+</script>

@@ -1,0 +1,8 @@
+{
+  "name": "word-grid-solver",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Finds every dictionary word that can be traced in a 4×4 letter grid",
+  "bin": { "word-grid-solver": "src/cli.js" },
+  "scripts": { "test": "node --test" }
+}
